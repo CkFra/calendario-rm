@@ -254,7 +254,9 @@ BEGIN:VEVENT
 UID:espn-401882789@calendario-rm
 DTSTAMP:20261128T200000Z
 SUMMARY:🏟️ ALA - Deportivo Alavés
-DESCRIPTION:LaLiga
+DESCRIPTION:LaLiga\nResultado: Real Madrid 1-2 Deportivo Alavés\n⚽ 22' T
+ oni Martínez (ALA)\n⚽ 61' Ángel Pérez (ALA)\n⚽ 69' Kylian Mbappé (
+ RMA)
 DTSTART:20261128T200000Z
 DTEND:20261128T220000Z
 LOCATION:Santiago Bernabéu\, Madrid
