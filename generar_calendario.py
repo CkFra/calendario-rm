@@ -5,14 +5,16 @@ Supercopa y amistosos. Los nombres en español salen de nombres_es.json; los
 equipos nuevos se añaden solos con el nombre de ESPN para traducirlos a mano.
 """
 
+import hashlib
 import json
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 RAIZ = Path(__file__).parent
 SALIDA = RAIZ / "docs" / "realmadrid.ics"
 NOMBRES = RAIZ / "nombres_es.json"
+ESTADO = RAIZ / "estado.json"
 
 EQUIPO_ID = "86"  # Real Madrid en ESPN
 BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
@@ -97,6 +99,42 @@ class Nombres:
             )
 
 
+class Estado:
+    """Versión de cada evento para que los calendarios suscritos apliquen los cambios.
+
+    Google Calendar solo actualiza un evento ya importado si sube su SEQUENCE
+    (y cambia LAST-MODIFIED). Se guarda una huella del contenido de cada evento:
+    si cambia (resultado, hora...), se sube la versión y se anota la fecha.
+    """
+
+    def __init__(self) -> None:
+        self.anterior = (
+            json.loads(ESTADO.read_text(encoding="utf-8")) if ESTADO.exists() else {}
+        )
+        self.nuevo = {}
+        self.ahora = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
+
+    def version(self, uid: str, contenido: list[str]) -> tuple[int, str]:
+        huella = hashlib.sha1("\n".join(contenido).encode("utf-8")).hexdigest()[:12]
+        previo = self.anterior.get(uid)
+        if previo and previo["huella"] == huella:
+            fila = previo
+        else:  # evento nuevo o con cambios
+            fila = {
+                "huella": huella,
+                "seq": previo["seq"] + 1 if previo else 1,
+                "modificado": self.ahora,
+            }
+        self.nuevo[uid] = fila
+        return fila["seq"], fila["modificado"]
+
+    def guardar(self) -> None:
+        ESTADO.write_text(
+            json.dumps(self.nuevo, ensure_ascii=False, indent=1, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+
 def escapar(texto: str) -> str:
     return (
         texto.replace("\\", "\\\\")
@@ -134,7 +172,7 @@ def competicion(ev: dict) -> str:
     return f"{texto} · {fase}" if fase else texto
 
 
-def evento(ev: dict, nombres: Nombres) -> list[str]:
+def evento(ev: dict, nombres: Nombres, estado_cal: Estado) -> list[str]:
     comp = ev["competitions"][0]
     equipos = {c["homeAway"]: c for c in comp["competitors"]}
     local, visitante = equipos["home"], equipos["away"]
@@ -174,11 +212,8 @@ def evento(ev: dict, nombres: Nombres) -> list[str]:
     if lugar and ciudad:
         lugar += f", {ciudad}"
 
-    sello = f"{inicio:%Y%m%dT%H%M%SZ}"
+    uid = f"espn-{ev['id']}@calendario-rm"
     lineas = [
-        "BEGIN:VEVENT",
-        f"UID:espn-{ev['id']}@calendario-rm",
-        f"DTSTAMP:{sello}",
         f"SUMMARY:{escapar(titulo)}",
         f"DESCRIPTION:{escapar(chr(10).join(descripcion))}",
     ]
@@ -198,11 +233,20 @@ def evento(ev: dict, nombres: Nombres) -> list[str]:
         lineas.append(f"LOCATION:{escapar(lugar)}")
     if estado.get("name") in {"STATUS_POSTPONED", "STATUS_CANCELED"}:
         lineas.append("STATUS:CANCELLED")
-    lineas.append("END:VEVENT")
-    return lineas
+
+    seq, modificado = estado_cal.version(uid, lineas)
+    return [
+        "BEGIN:VEVENT",
+        f"UID:{uid}",
+        f"DTSTAMP:{modificado}",
+        f"LAST-MODIFIED:{modificado}",
+        f"SEQUENCE:{seq}",
+        *lineas,
+        "END:VEVENT",
+    ]
 
 
-def generar(partidos: list[dict], nombres: Nombres) -> str:
+def generar(partidos: list[dict], nombres: Nombres, estado_cal: Estado) -> str:
     lineas = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
@@ -215,7 +259,7 @@ def generar(partidos: list[dict], nombres: Nombres) -> str:
         "X-PUBLISHED-TTL:PT6H",
     ]
     for ev in sorted(partidos, key=lambda e: (e["date"], e["id"])):
-        lineas += evento(ev, nombres)
+        lineas += evento(ev, nombres, estado_cal)
     lineas.append("END:VCALENDAR")
     return "\r\n".join(plegar(l) for l in lineas) + "\r\n"
 
@@ -225,10 +269,12 @@ def main() -> None:
     if not partidos:
         raise SystemExit("ESPN no ha devuelto partidos; no toco el calendario")
     nombres = Nombres()
-    texto = generar(partidos, nombres)
+    estado_cal = Estado()
+    texto = generar(partidos, nombres, estado_cal)
     SALIDA.parent.mkdir(exist_ok=True)
     SALIDA.write_bytes(texto.encode("utf-8"))
     nombres.guardar()
+    estado_cal.guardar()
     print(f"{len(partidos)} partidos escritos en {SALIDA}")
 
 
