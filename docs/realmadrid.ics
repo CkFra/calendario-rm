@@ -336,11 +336,14 @@ LOCATION:San Mamés\, Bilbao
 END:VEVENT
 BEGIN:VEVENT
 UID:espn-401915367@calendario-rm
-DTSTAMP:20261202T224740Z
-LAST-MODIFIED:20261202T224740Z
-SEQUENCE:1
+DTSTAMP:20261210T031922Z
+LAST-MODIFIED:20261210T031922Z
+SEQUENCE:2
 SUMMARY:✈️ ARS - Arsenal
-DESCRIPTION:Champions League · Fase liga
+DESCRIPTION:Champions League · Fase liga\nResultado: Arsenal 2-4 Real Madr
+ id\n⚽ 2' Kylian Mbappé (RMA)\n⚽ 4' Yan Diomande (RMA)\n⚽ 13' Martin
+  Ødegaard (ARS)\n⚽ 19' Kylian Mbappé (RMA)\n⚽ 38' Viktor Gyökeres (
+ ARS)\n⚽ 45'+3' Jude Bellingham (RMA)
 DTSTART:20261209T200000Z
 DTEND:20261209T220000Z
 LOCATION:Emirates Stadium\, London
